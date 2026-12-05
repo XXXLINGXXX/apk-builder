@@ -1,5 +1,5 @@
 [app]
-title = ling临时检测器
+title = Root扫描器
 package.name = rootscanner
 package.domain = org.test
 source.dir = .
@@ -9,5 +9,9 @@ requirements = python3,kivy,pyjnius
 orientation = portrait
 fullscreen = 0
 
-# 允许网络权限（用于读取 IP）
-android.permissions = INTERNET
+# 安卓 API 版本（必须加，不然容易报错）
+android.api = 33
+android.minapi = 21
+android.ndk = 25b
+android.archs = arm64-v8a, armeabi-v7a
+android.accept_sdk_license = True
