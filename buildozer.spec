@@ -1,5 +1,5 @@
 [app]
-title = Root检测器
+title = ling临时检测器
 package.name = rootscanner
 package.domain = org.test
 source.dir = .
