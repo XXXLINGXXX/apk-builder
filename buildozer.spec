@@ -1,5 +1,5 @@
 [app]
-title = Root扫描器
+title = RootScanner
 package.name = rootscanner
 package.domain = org.test
 source.dir = .
