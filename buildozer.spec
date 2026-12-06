@@ -1,5 +1,5 @@
 [app]
-title = Root扫描器
+title = RootScanner
 package.name = rootscanner
 package.domain = org.test
 source.dir = .
@@ -9,12 +9,11 @@ requirements = python3,kivy,pyjnius
 orientation = portrait
 fullscreen = 0
 
-# --- 在这里添加下面这行 ---
-android.build_tools_version = 33.0.2
-# -------------------------
-
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
-android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
+
+# 【关键修复】强制使用 p4a 的 master 稳定分支，不要用带有 38.0.0.rc1 的 develop 分支
+p4a.branch = master
+android.build_tools_version = 33.0.2
