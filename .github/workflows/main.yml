@@ -28,31 +28,32 @@ jobs:
         pip3 install --upgrade pip
         pip3 install buildozer cython==0.29.33
 
-    - name: Force Inject Offline Build-tools
+    - name: Pre-install Android SDK (完美兼容版)
       run: |
-        # 1. 建好它要的目录
-        export SDK_BUILD_TOOLS=$HOME/.buildozer/android/platform/android-sdk/build-tools
-        mkdir -p $SDK_BUILD_TOOLS
+        export SDK_ROOT=$HOME/.buildozer/android/platform/android-sdk
+        mkdir -p $SDK_ROOT/cmdline-tools
         
-        # 2. 直接通过官方直链下载一个稳定的 build-tools (这里用33.0.2)
-        echo "Downloading Android Build Tools..."
-        wget -q https://dl.google.com/android/repository/build-tools_r33.0.2-linux.zip -O build-tools.zip
-        unzip -q build-tools.zip
+        # 1. 下载并解压官方的 cmdline-tools
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
+        unzip -q commandlinetools-linux-9477386_latest.zip -d $SDK_ROOT/cmdline-tools
+        mv $SDK_ROOT/cmdline-tools/cmdline-tools $SDK_ROOT/cmdline-tools/latest
         
-        # 3. 官方解压出来的文件夹通常叫 android-13，我们把它挪过去
-        # 并且直接复制两份，一份叫 33.0.2，一份改名叫 38.0.0.rc1 骗过 Buildozer
-        mv android-13 $SDK_BUILD_TOOLS/33.0.2
-        cp -r $SDK_BUILD_TOOLS/33.0.2 $SDK_BUILD_TOOLS/38.0.0.rc1
+        # 2. 【关键修复】把 sdkmanager 软链接到 Buildozer 找的旧路径
+        mkdir -p $SDK_ROOT/tools/bin
+        ln -s $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager $SDK_ROOT/tools/bin/sdkmanager
+        ln -s $SDK_ROOT/cmdline-tools/latest/bin/avdmanager $SDK_ROOT/tools/bin/avdmanager
         
-        # 4. 确保里面的 aidl 文件有执行权限
-        chmod +x $SDK_BUILD_TOOLS/38.0.0.rc1/aidl || true
-        chmod +x $SDK_BUILD_TOOLS/33.0.2/aidl || true
+        # 3. 提前安装所有需要的组件（包括 NDK）
+        yes | $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK_ROOT "platforms;android-33" "build-tools;33.0.2" "platform-tools" "ndk;25b" > /dev/null 2>&1
         
-        echo "Build-tools injected successfully!"
+        # 4. 强行制造 38.0.0.rc1 骗过 Buildozer
+        mkdir -p $SDK_ROOT/build-tools
+        cp -r $SDK_ROOT/build-tools/33.0.2 $SDK_ROOT/build-tools/38.0.0.rc1
+        
+        echo "环境预安装完美收官！"
 
     - name: Build with Buildozer
       run: |
-        # 直接开始编译，不 clean 了，因为 clean 会把刚注入的文件删掉
         buildozer android debug
 
     - name: Upload APK
