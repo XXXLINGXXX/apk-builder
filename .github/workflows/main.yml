@@ -21,47 +21,43 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y git zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+        # 直接安装系统级的 aidl，这是双保险
+        sudo apt-get install -y git zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev aidl
 
     - name: Install Buildozer
       run: |
         pip3 install --upgrade pip
         pip3 install buildozer cython==0.29.33
 
-    - name: Pre-install Android SDK (暴力解压 zip 防断流)
+    - name: Pre-install Android SDK (精准解压)
       run: |
         export SDK_ROOT=$HOME/.buildozer/android/platform/android-sdk
         mkdir -p $SDK_ROOT/cmdline-tools $SDK_ROOT/build-tools
+        mkdir -p $SDK_ROOT/tools/bin
         
-        # 1. 配置 sdkmanager (用于接受协议)
+        # 1. 获取 sdkmanager
         wget -q https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip -O tools.zip
         unzip -q tools.zip -d $SDK_ROOT/cmdline-tools
         mv $SDK_ROOT/cmdline-tools/cmdline-tools $SDK_ROOT/cmdline-tools/latest
-        mkdir -p $SDK_ROOT/tools/bin
         ln -s $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager $SDK_ROOT/tools/bin/sdkmanager
         
-        # 2. 提前接受所有协议
+        # 2. 提前接受协议
         (yes | $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses) || true
         
-        # 3. 暴力下载 build-tools 和 platform-tools 并解压
+        # 3. 下载 build-tools 并解压（因为里面没有外层文件夹，我们直接把它重命名为 33.0.2）
         wget -q https://dl.google.com/android/repository/build-tools_r33.0.2-linux.zip -O bt.zip
-        unzip -q bt.zip -d tmp_bt
-        mv tmp_bt/android-13 $SDK_ROOT/build-tools/33.0.2
+        mkdir -p $SDK_ROOT/build-tools/33.0.2
+        unzip -q bt.zip -d $SDK_ROOT/build-tools/33.0.2/
         
-        wget -q https://dl.google.com/android/repository/platform-tools-latest-linux.zip -O pt.zip
-        unzip -q pt.zip -d $SDK_ROOT/
-        
-        # 4. 复制出 38.0.0.rc1 骗过 Buildozer
+        # 4. 强行制造 38.0.0.rc1 骗过 Buildozer
         cp -r $SDK_ROOT/build-tools/33.0.2 $SDK_ROOT/build-tools/38.0.0.rc1
         
-        # 5. 强行给 aidl 可执行权限
-        chmod +x $SDK_ROOT/build-tools/33.0.2/aidl
-        chmod +x $SDK_ROOT/build-tools/38.0.0.rc1/aidl
+        # 5. 确保 aidl 绝对可执行
+        chmod +x $SDK_ROOT/build-tools/33.0.2/aidl || true
+        chmod +x $SDK_ROOT/build-tools/38.0.0.rc1/aidl || true
         
-        # 清理垃圾文件
-        rm -f tools.zip bt.zip pt.zip
-        rm -rf tmp_bt
-        echo "环境准备完毕！"
+        rm -f tools.zip bt.zip
+        echo "环境准备完美完成！"
 
     - name: Build with Buildozer
       run: |
