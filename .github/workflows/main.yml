@@ -28,8 +28,14 @@ jobs:
         pip3 install --upgrade pip
         pip3 install buildozer cython==0.29.33
 
-    - name: Build with Buildozer
+    - name: Build with Buildozer (硬改源码版)
       run: |
+        mkdir -p ~/.buildozer/android/platform
+        git clone https://github.com/kivy/python-for-android.git ~/.buildozer/android/platform/python-for-android || true
+        cd ~/.buildozer/android/platform/python-for-android
+        # 强行改掉 38.0.0.rc1 报错源头
+        grep -rl '38.0.0.rc1' . | xargs sed -i 's/38.0.0.rc1/33.0.2/g' || true
+        cd $GITHUB_WORKSPACE
         buildozer android debug
 
     - name: Upload APK
