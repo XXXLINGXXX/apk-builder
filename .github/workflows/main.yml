@@ -6,7 +6,6 @@ on:
 
 jobs:
   build:
-    # 【关键修改】锁定使用稳定版 Ubuntu 22.04，避免新版系统缺少依赖
     runs-on: ubuntu-22.04
 
     steps:
@@ -21,15 +20,30 @@ jobs:
     - name: Install system dependencies
       run: |
         sudo apt update
-        sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+        sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
 
     - name: Install Buildozer
       run: |
         pip install --upgrade pip
         pip install buildozer cython==0.29.33
 
+    - name: Force install specific build-tools
+      run: |
+        # 创建 SDK 目录结构
+        mkdir -p ~/.buildozer/android/platform/android-sdk/cmdline-tools
+        # 下载官方 cmdline-tools
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
+        unzip -q commandlinetools-linux-9477386_latest.zip -d ~/.buildozer/android/platform/android-sdk/cmdline-tools
+        # 重命名文件夹，让 sdkmanager 能正常工作
+        mv ~/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest
+        # 使用 sdkmanager 手动安装 build-tools 33.0.2
+        yes | ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;33.0.2"
+
     - name: Build APK
-      run: buildozer android debug
+      run: |
+        # 清理可能残留的错误配置
+        buildozer android clean
+        buildozer android debug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
