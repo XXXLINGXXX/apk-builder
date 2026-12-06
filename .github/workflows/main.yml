@@ -28,29 +28,32 @@ jobs:
         pip3 install --upgrade pip
         pip3 install buildozer cython==0.29.33
 
-    - name: Pre-install Android SDK (完美兼容版)
+    - name: Pre-install Android SDK (解决 Broken Pipe)
       run: |
         export SDK_ROOT=$HOME/.buildozer/android/platform/android-sdk
         mkdir -p $SDK_ROOT/cmdline-tools
         
-        # 1. 下载并解压官方的 cmdline-tools
         wget -q https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
         unzip -q commandlinetools-linux-9477386_latest.zip -d $SDK_ROOT/cmdline-tools
         mv $SDK_ROOT/cmdline-tools/cmdline-tools $SDK_ROOT/cmdline-tools/latest
         
-        # 2. 【关键修复】把 sdkmanager 软链接到 Buildozer 找的旧路径
         mkdir -p $SDK_ROOT/tools/bin
         ln -s $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager $SDK_ROOT/tools/bin/sdkmanager
         ln -s $SDK_ROOT/cmdline-tools/latest/bin/avdmanager $SDK_ROOT/tools/bin/avdmanager
         
-        # 3. 提前安装所有需要的组件（包括 NDK）
-        yes | $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK_ROOT "platforms;android-33" "build-tools;33.0.2" "platform-tools" "ndk;25b" > /dev/null 2>&1
+        # 【核心修复】加上 || true 忽略 yes 的 Broken Pipe 错误
+        (yes | $SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK_ROOT "platforms;android-33" "build-tools;33.0.2" "platform-tools" "ndk;25b") || true
         
-        # 4. 强行制造 38.0.0.rc1 骗过 Buildozer
+        # 强行制造 38.0.0.rc1 骗过 Buildozer
         mkdir -p $SDK_ROOT/build-tools
-        cp -r $SDK_ROOT/build-tools/33.0.2 $SDK_ROOT/build-tools/38.0.0.rc1
+        if [ -d "$SDK_ROOT/build-tools/33.0.2" ]; then
+          cp -r $SDK_ROOT/build-tools/33.0.2 $SDK_ROOT/build-tools/38.0.0.rc1
+        else
+          echo "Error: SDK installation failed!"
+          exit 1
+        fi
         
-        echo "环境预安装完美收官！"
+        echo "Environment setup complete!"
 
     - name: Build with Buildozer
       run: |
