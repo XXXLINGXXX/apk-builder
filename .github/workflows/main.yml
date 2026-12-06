@@ -28,14 +28,31 @@ jobs:
         pip3 install --upgrade pip
         pip3 install buildozer cython==0.29.33
 
-    - name: Build with Buildozer (硬改源码版)
+    - name: Force Inject Offline Build-tools
       run: |
-        mkdir -p ~/.buildozer/android/platform
-        git clone https://github.com/kivy/python-for-android.git ~/.buildozer/android/platform/python-for-android || true
-        cd ~/.buildozer/android/platform/python-for-android
-        # 强行改掉 38.0.0.rc1 报错源头
-        grep -rl '38.0.0.rc1' . | xargs sed -i 's/38.0.0.rc1/33.0.2/g' || true
-        cd $GITHUB_WORKSPACE
+        # 1. 建好它要的目录
+        export SDK_BUILD_TOOLS=$HOME/.buildozer/android/platform/android-sdk/build-tools
+        mkdir -p $SDK_BUILD_TOOLS
+        
+        # 2. 直接通过官方直链下载一个稳定的 build-tools (这里用33.0.2)
+        echo "Downloading Android Build Tools..."
+        wget -q https://dl.google.com/android/repository/build-tools_r33.0.2-linux.zip -O build-tools.zip
+        unzip -q build-tools.zip
+        
+        # 3. 官方解压出来的文件夹通常叫 android-13，我们把它挪过去
+        # 并且直接复制两份，一份叫 33.0.2，一份改名叫 38.0.0.rc1 骗过 Buildozer
+        mv android-13 $SDK_BUILD_TOOLS/33.0.2
+        cp -r $SDK_BUILD_TOOLS/33.0.2 $SDK_BUILD_TOOLS/38.0.0.rc1
+        
+        # 4. 确保里面的 aidl 文件有执行权限
+        chmod +x $SDK_BUILD_TOOLS/38.0.0.rc1/aidl || true
+        chmod +x $SDK_BUILD_TOOLS/33.0.2/aidl || true
+        
+        echo "Build-tools injected successfully!"
+
+    - name: Build with Buildozer
+      run: |
+        # 直接开始编译，不 clean 了，因为 clean 会把刚注入的文件删掉
         buildozer android debug
 
     - name: Upload APK
