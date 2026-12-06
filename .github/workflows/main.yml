@@ -6,7 +6,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # 【关键修改】锁定使用稳定版 Ubuntu 22.04，避免新版系统缺少依赖
+    runs-on: ubuntu-22.04
 
     steps:
     - name: Checkout code
