@@ -1,5 +1,5 @@
 [app]
-title = RootScanner
+title = Root扫描器
 package.name = rootscanner
 package.domain = org.test
 source.dir = .
@@ -9,7 +9,10 @@ requirements = python3,kivy,pyjnius
 orientation = portrait
 fullscreen = 0
 
-# 安卓 API 版本（必须加，不然容易报错）
+# --- 在这里添加下面这行 ---
+android.build_tools_version = 33.0.2
+# -------------------------
+
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
