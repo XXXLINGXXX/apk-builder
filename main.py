@@ -1,45 +1,115 @@
-name: Build APK
+import os
+import socket
+import threading
+import platform
+from kivy.app import App
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.label import Label
+from kivy.uix.scrollview import ScrollView
+from kivy.core.window import Window
+from kivy.core.text import LabelBase
+from kivy.clock import Clock
 
-on:
-  push:
-    branches: [ "main" ]
+try:
+    from jnius import autoclass
+    Build = autoclass('android.os.Build')
+    IS_ANDROID = True
+except ImportError:
+    IS_ANDROID = False
 
-jobs:
-  build:
-    runs-on: ubuntu-22.04
+font_path = "/system/fonts/NotoSansCJK-Regular.ttc"
+if os.path.exists(font_path):
+    LabelBase.register(name='ChineseFont', fn_regular=font_path)
+else:
+    LabelBase.register(name='ChineseFont', fn_regular='Roboto')
 
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+def format_size(size):
+    for unit in ["B", "KB", "MB", "GB", "TB"]:
+        if size < 1024: return f"{size:.2f}{unit}"
+        size /= 1024
 
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'temurin'
-        java-version: '17'
+def do_scan():
+    model, device, android_ver, cpu = "未知", "未知", "未知", "未知"
+    if IS_ANDROID:
+        model = Build.MODEL
+        device = Build.DEVICE
+        android_ver = Build.VERSION.RELEASE
+        try:
+            cpu = Build.SOC_MODEL
+        except:
+            cpu = "未知 (系统版本较低)"
+    else:
+        import subprocess
+        try:
+            model = subprocess.check_output(["getprop", "ro.product.model"]).decode().strip()
+            device = subprocess.check_output(["getprop", "ro.product.device"]).decode().strip()
+            android_ver = subprocess.check_output(["getprop", "ro.build.version.release"]).decode().strip()
+            cpu = subprocess.check_output(["getprop", "ro.soc.model"]).decode().strip()
+        except:
+            pass
 
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y git zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+    kernel_full = platform.uname().release 
+    kernel_main = ".".join(kernel_full.split("-")[0].split(".")[:3])
 
-    - name: Install Buildozer
-      run: |
-        pip3 install --upgrade pip
-        pip3 install buildozer cython==0.29.33
+    try:
+        with open('/proc/meminfo', 'r') as f:
+            for line in f:
+                if 'MemTotal' in line: t_mem = int(line.split()[1])*1024
+                elif 'MemAvailable' in line: a_mem = int(line.split()[1])*1024
+        mem = f"{format_size(a_mem)} / {format_size(t_mem)}"
+    except: 
+        mem = "读取受限"
 
-    - name: Build with Buildozer (硬改源码版)
-      run: |
-        mkdir -p ~/.buildozer/android/platform
-        git clone https://github.com/kivy/python-for-android.git ~/.buildozer/android/platform/python-for-android || true
-        cd ~/.buildozer/android/platform/python-for-android
-        # 强行改掉 38.0.0.rc1 报错源头
-        grep -rl '38.0.0.rc1' . | xargs sed -i 's/38.0.0.rc1/33.0.2/g' || true
-        cd $GITHUB_WORKSPACE
-        buildozer android debug
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+    except: 
+        ip = "获取失败"
 
-    - name: Upload APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: package
-        path: bin/*.apk
+    limits = {"5.10": "261", "5.15": "212", "6.1": "175", "6.6": "140", "6.12": "86"}
+    root_stat = "未知基线"
+    for base, limit in limits.items():
+        if kernel_main.startswith(base):
+            root_stat = "✅ 有机会" if int(kernel_main.split(".")[-1]) < int(limit) else "❌ 需降级"
+            break
+
+    res = f"【设备信息】\n型号: {model}\n代号: {device}\n系统: Android {android_ver}\n芯片: {cpu}\n\n"
+    res += f"【资源状态】\n内核: {kernel_full}\n内存: {mem}\n内网IP: {ip}\n\n"
+    res += f"【Root 资质】\n状态: {root_stat}"
+    return res
+
+class ScannerApp(App):
+    def build(self):
+        self.title = "硬件扫描器"
+        Window.clearcolor = (0.1, 0.1, 0.1, 1)
+        layout = BoxLayout(orientation='vertical', padding=20, spacing=20)
+        self.btn = Button(text="点击开始扫描", size_hint=(1, 0.2), font_size='20sp', background_color=(0.2, 0.6, 1, 1), background_normal='', font_name='ChineseFont')
+        self.btn.bind(on_press=self.start_scan)
+        layout.add_widget(self.btn)
+        scroll = ScrollView(size_hint=(1, 0.8))
+        self.result_label = Label(text="等待扫描...", size_hint_y=None, halign="left", valign="top", font_size='16sp', font_name='ChineseFont')
+        self.result_label.bind(texture_size=self.result_label.setter('size'))
+        scroll.add_widget(self.result_label)
+        layout.add_widget(scroll)
+        return layout
+
+    def start_scan(self, instance):
+        self.btn.text = "正在扫描..."
+        self.btn.disabled = True
+        self.result_label.text = "正在读取底层数据..."
+        threading.Thread(target=self.run_scan).start()
+
+    def run_scan(self):
+        res = do_scan()
+        Clock.schedule_once(lambda dt: self.update_ui(res), 0)
+
+    def update_ui(self, text):
+        self.btn.text = "重新扫描"
+        self.btn.disabled = False
+        self.result_label.text = text
+
+if __name__ == '__main__':
+    ScannerApp().run()
